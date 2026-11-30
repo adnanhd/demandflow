@@ -57,7 +57,7 @@ push-mode counterpart (JVP forward-mode AD, top-down DP).
 
 ## On this machine
 
-The checkout is `~/src/personal/demandflow`; it is not installed in the
+The checkout is `~/src/misc/ml/demandflow`; it is not installed in the
 system Python. torchestrator depends on it
 (`demandflow @ git+https://github.com/adnanhd/demandflow.git`) and wires it in
 through `torchestrator/plugin/demandflow.py`.
