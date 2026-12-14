@@ -1,0 +1,127 @@
+.TH "demandflow" "7" "" "demandflow 0.1.0" "Miscellaneous Information Manual"
+.SH NAME
+demandflow \- a pull\-mode dataflow engine with content\-addressed
+memoization
+.SH SYNOPSIS
+.IP
+.EX
+from demandflow import DemandGraph, MemoStore, CachePolicy, ResourcePolicy, Node, Context
+.EE
+.SH DESCRIPTION
+Nothing runs unless something demands it.
+A \f[CR]DemandGraph\f[R] wires functions as nodes, connected by named
+topics, and has two ways to run them.
+\f[CR]demand(target, **kwargs)\f[R] resolves the graph once, from the
+target back, computes each node once and caches the results in a
+\f[CR]MemoStore\f[R], so a later demand that shares a subgraph hits the
+cache.
+\f[CR]flow()\f[R] is the streaming mode: a source is pulled only when a
+subscriber demands its output, a node fires once all its input topics
+are fresh, and the subscribers then fire.
+\f[CR]flow()\f[R] returns \f[CR]True\f[R] while any source emitted and
+\f[CR]False\f[R] once all are exhausted.
+.PP
+demandflow reads no file and no environment variable and has no command.
+It needs Python 3.8 or later and one dependency,
+\f[CR]eclipse\-zenoh>=1.0\f[R], which is imported only by the
+ROS2\-style parts, so a graph runs without the zenoh extension.
+.SH USAGE
+Register functions as nodes and demand a target; only the subgraph it
+needs runs:
+.IP
+.EX
+from demandflow.demand import DemandGraph
+
+g = DemandGraph()
+
+\(atg.compute
+def add(x, y):
+    return x + y
+
+\(atg.compute
+def double(add):
+    return add * 2
+
+print(g.demand(\(dqdouble\(dq, x=3, y=4))    # 14
+.EE
+.PP
+Pull a stream of values through a node to a subscriber:
+.IP
+.EX
+g = DemandGraph()
+data = iter([1, 2, 3])
+g.source(\(dqsrc\(dq, out=\(dqval\(dq, pull=lambda: next(data))
+
+\(atg.compute
+def squared(val):
+    return val ** 2
+
+g.subscribe(\(dqsquared\(dq, print)
+while g.flow():
+    pass                               # prints 1, 4 and 9
+.EE
+.SH FEATURES
+.PD 0
+.TP
+Content\-addressed memoization
+\f[CR]MemoStore\f[R] and a Merkle\-style \f[CR]node_key\f[R] of a
+node\(aqs name and the hashes of its inputs.
+.TP
+\f[B]\f[CB]CachePolicy\f[B]\f[R]
+\f[CR]ACCEPT\f[R] uses a cached result when there is one;
+\f[CR]CHECK\f[R] recomputes, compares with the cache and warns on
+divergence, within an absolute tolerance for numbers or by a custom
+comparator; \f[CR]FRESH\f[R] recomputes the demanded target and allows
+upstream hits; \f[CR]FORCE\f[R] recomputes everything and ignores every
+cache.
+.TP
+\f[B]\f[CB]ResourcePolicy\f[B]\f[R]
+Exclusive or shared use of a resource, with a capacity, to control
+concurrency.
+.TP
+\f[B]\f[CB]Recurrence\f[B]\f[R]
+Iterative computations such as epoch loops, skipping through the memo
+what an iteration repeats.
+.TP
+Triggers
+Nodes driven by both data and events.
+.TP
+Relations
+\f[CR]\(atgraph.relation\f[R] declares the inputs with
+\f[CR]Annotated[T, Demand(...)]\f[R] and the output with
+\f[CR]Annotated[T, Flow(\(dqname\(dq)]\f[R]; \f[CR]demand_relation\f[R]
+resolves them.
+.TP
+Topics
+\f[CR]graph.topic(name, schema=..., qos=...)\f[R] gives a topic a schema
+and a quality of service; \f[CR]topic_schema\f[R] is an alias.
+.TP
+\f[B]\f[CB]NodeInterceptor\f[B]\f[R]
+Hooks before and after the compute of each node and source.
+.TP
+ROS2\-style parts
+Nodes, lifecycle nodes, publishers, subscribers, services, actions,
+timers and executors over the zenoh transport.
+.PD
+.SH INSTALLATION
+.IP
+.EX
+pip install \-e \(dq.[dev]\(dq      # pytest; \(dq.[docs]\(dq adds sphinx, furo and sphinx\-autodoc\-typehints
+.EE
+.SH EXIT STATUS
+demandflow has no command, so it has no exit status.
+.SH DEVELOPMENT
+.IP
+.EX
+make test       # pytest on tests/, the page test included
+make docs       # write man/demandflow.7 and site/demandflow/index.html from docs/demandflow.rst
+make install    # man/demandflow.7 into PREFIX/share/man/man7, PREFIX being \(ti/.local unless given
+.EE
+.PP
+docs/demandflow.rst is the one source of the man page and the site page;
+pandoc renders both with docs/man.lua and docs/template.html, and
+docs/conf.py leaves it out of the Sphinx project, whose pages are the
+rest of docs/.
+A test fails when a committed page differs from what
+\f[CR]make docs\f[R] would write.
+demandflow is a library, so it has no binary and no completions.

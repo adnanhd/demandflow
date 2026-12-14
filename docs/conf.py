@@ -18,4 +18,4 @@ intersphinx_mapping = {
 
 html_theme = "furo"
 
-exclude_patterns = ["_build"]
+exclude_patterns = ["_build", "demandflow.rst"]

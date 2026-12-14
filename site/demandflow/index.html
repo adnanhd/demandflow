@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>demandflow(7)</title>
+<style>
+:root { --text: #222; --page: #fdfdfd; --dim: #666; --box: #f2f2f2; --rule: #ddd; }
+@media (prefers-color-scheme: dark) {
+  :root { --text: #ddd; --page: #181a1b; --dim: #999; --box: #232527; --rule: #3a3d40; }
+}
+html { background: var(--page); color: var(--text); }
+body { max-width: 46rem; margin: 0 auto; padding: 1rem 1rem 3rem; font: 1rem/1.5 system-ui, sans-serif; overflow-wrap: break-word; }
+header, footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; color: var(--dim); font-size: .875rem; }
+header { padding-bottom: .5rem; border-bottom: 1px solid var(--rule); }
+footer { margin-top: 3rem; padding-top: .5rem; border-top: 1px solid var(--rule); }
+header h1 { margin: 0; font: inherit; }
+h2 { margin: 2rem 0 .5rem; font-size: 1rem; letter-spacing: .05em; }
+h3 { margin: 1.5rem 0 .25rem; font-size: 1rem; }
+p { margin: .5rem 0; }
+dt { margin-top: .75rem; }
+dd { margin: 0 0 0 2rem; }
+dd p { margin: .125rem 0; }
+code, pre { font-family: ui-monospace, monospace; font-size: .875rem; }
+pre { padding: .75rem 1rem; overflow-x: auto; background: var(--box); line-height: 1.4; }
+</style>
+</head>
+<body>
+<header><h1>demandflow(7)</h1><span>Miscellaneous Information Manual</span><span>demandflow(7)</span></header>
+<main>
+<h2 id="name">NAME</h2>
+<p>demandflow - a pull-mode dataflow engine with content-addressed
+memoization</p>
+<h2 id="synopsis">SYNOPSIS</h2>
+<pre><code>from demandflow import DemandGraph, MemoStore, CachePolicy, ResourcePolicy, Node, Context</code></pre>
+<h2 id="description">DESCRIPTION</h2>
+<p>Nothing runs unless something demands it. A <code>DemandGraph</code>
+wires functions as nodes, connected by named topics, and has two ways to
+run them. <code>demand(target, **kwargs)</code> resolves the graph once,
+from the target back, computes each node once and caches the results in
+a <code>MemoStore</code>, so a later demand that shares a subgraph hits
+the cache. <code>flow()</code> is the streaming mode: a source is pulled
+only when a subscriber demands its output, a node fires once all its
+input topics are fresh, and the subscribers then fire.
+<code>flow()</code> returns <code>True</code> while any source emitted
+and <code>False</code> once all are exhausted.</p>
+<p>demandflow reads no file and no environment variable and has no
+command. It needs Python 3.8 or later and one dependency,
+<code>eclipse-zenoh&gt;=1.0</code>, which is imported only by the
+ROS2-style parts, so a graph runs without the zenoh extension.</p>
+<h2 id="usage">USAGE</h2>
+<p>Register functions as nodes and demand a target; only the subgraph it
+needs runs:</p>
+<pre><code>from demandflow.demand import DemandGraph
+
+g = DemandGraph()
+
+@g.compute
+def add(x, y):
+    return x + y
+
+@g.compute
+def double(add):
+    return add * 2
+
+print(g.demand(&quot;double&quot;, x=3, y=4))    # 14</code></pre>
+<p>Pull a stream of values through a node to a subscriber:</p>
+<pre><code>g = DemandGraph()
+data = iter([1, 2, 3])
+g.source(&quot;src&quot;, out=&quot;val&quot;, pull=lambda: next(data))
+
+@g.compute
+def squared(val):
+    return val ** 2
+
+g.subscribe(&quot;squared&quot;, print)
+while g.flow():
+    pass                               # prints 1, 4 and 9</code></pre>
+<h2 id="features">FEATURES</h2>
+<dl>
+<dt>Content-addressed memoization</dt>
+<dd>
+<p><code>MemoStore</code> and a Merkle-style <code>node_key</code> of a
+node's name and the hashes of its inputs.</p>
+</dd>
+<dt><code>CachePolicy</code></dt>
+<dd>
+<p><code>ACCEPT</code> uses a cached result when there is one;
+<code>CHECK</code> recomputes, compares with the cache and warns on
+divergence, within an absolute tolerance for numbers or by a custom
+comparator; <code>FRESH</code> recomputes the demanded target and allows
+upstream hits; <code>FORCE</code> recomputes everything and ignores
+every cache.</p>
+</dd>
+<dt><code>ResourcePolicy</code></dt>
+<dd>
+<p>Exclusive or shared use of a resource, with a capacity, to control
+concurrency.</p>
+</dd>
+<dt><code>Recurrence</code></dt>
+<dd>
+<p>Iterative computations such as epoch loops, skipping through the memo
+what an iteration repeats.</p>
+</dd>
+<dt>Triggers</dt>
+<dd>
+<p>Nodes driven by both data and events.</p>
+</dd>
+<dt>Relations</dt>
+<dd>
+<p><code>@graph.relation</code> declares the inputs with
+<code>Annotated[T, Demand(...)]</code> and the output with
+<code>Annotated[T, Flow("name")]</code>; <code>demand_relation</code>
+resolves them.</p>
+</dd>
+<dt>Topics</dt>
+<dd>
+<p><code>graph.topic(name, schema=..., qos=...)</code> gives a topic a
+schema and a quality of service; <code>topic_schema</code> is an
+alias.</p>
+</dd>
+<dt><code>NodeInterceptor</code></dt>
+<dd>
+<p>Hooks before and after the compute of each node and source.</p>
+</dd>
+<dt>ROS2-style parts</dt>
+<dd>
+<p>Nodes, lifecycle nodes, publishers, subscribers, services, actions,
+timers and executors over the zenoh transport.</p>
+</dd>
+</dl>
+<h2 id="installation">INSTALLATION</h2>
+<pre><code>pip install -e &quot;.[dev]&quot;      # pytest; &quot;.[docs]&quot; adds sphinx, furo and sphinx-autodoc-typehints</code></pre>
+<h2 id="exit-status">EXIT STATUS</h2>
+<p>demandflow has no command, so it has no exit status.</p>
+<h2 id="development">DEVELOPMENT</h2>
+<pre><code>make test       # pytest on tests/, the page test included
+make docs       # write man/demandflow.7 and site/demandflow/index.html from docs/demandflow.rst
+make install    # man/demandflow.7 into PREFIX/share/man/man7, PREFIX being ~/.local unless given</code></pre>
+<p>docs/demandflow.rst is the one source of the man page and the site
+page; pandoc renders both with docs/man.lua and docs/template.html, and
+docs/conf.py leaves it out of the Sphinx project, whose pages are the
+rest of docs/. A test fails when a committed page differs from what
+<code>make docs</code> would write. demandflow is a library, so it has
+no binary and no completions.</p>
+</main>
+<footer><span>demandflow
+0.1.0</span><span></span><span>demandflow(7)</span></footer>
+</body>
+</html>
